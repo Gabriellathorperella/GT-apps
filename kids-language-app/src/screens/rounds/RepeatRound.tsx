@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Mascot } from '../../components/Mascot'
 import { useSpeak } from '../../hooks/useSpeak'
-import { useListen, isListenSupported } from '../../hooks/useListen'
+import { useListen, isListenSupported, isMicPermissionDenied } from '../../hooks/useListen'
 import { roughlyMatches } from '../../utils/text'
 import type { Word } from '../../data/vocabulary'
 import type { Language } from '../../data/languages'
@@ -14,10 +14,11 @@ interface RepeatRoundProps {
 
 export function RepeatRound({ word, language, onComplete }: RepeatRoundProps) {
   const { speak } = useSpeak()
-  const { listen, status, setStatus } = useListen(language.ttsLang)
+  const { listen, cancel, status, setStatus } = useListen(language.ttsLang)
   const [talking, setTalking] = useState(false)
   const [result, setResult] = useState<'perfect' | 'ok' | null>(null)
-  const supported = isListenSupported()
+  const supported = isListenSupported() && !isMicPermissionDenied()
+  const timeoutRef = useRef<number | undefined>(undefined)
 
   const playPrompt = () => {
     setTalking(true)
@@ -28,7 +29,11 @@ export function RepeatRound({ word, language, onComplete }: RepeatRoundProps) {
     setResult(null)
     setStatus(supported ? 'idle' : 'unsupported')
     const t = setTimeout(playPrompt, 350)
-    return () => clearTimeout(t)
+    return () => {
+      clearTimeout(t)
+      clearTimeout(timeoutRef.current)
+      cancel()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [word.id])
 
@@ -40,12 +45,27 @@ export function RepeatRound({ word, language, onComplete }: RepeatRoundProps) {
 
   const handleMicTap = () => {
     if (result) return
+    let handled = false
+    // Safety net: some sandboxed browsers silently withhold the mic permission
+    // prompt and SpeechRecognition never fires error/end, so force a fallback.
+    timeoutRef.current = window.setTimeout(() => {
+      if (handled) return
+      handled = true
+      cancel()
+      finish(false)
+    }, 6000)
     listen(
       (transcript) => {
+        if (handled) return
+        handled = true
+        clearTimeout(timeoutRef.current)
         finish(roughlyMatches(transcript, word.translations[language.id]))
       },
       () => {
-        if (status === 'listening') finish(false)
+        if (handled) return
+        handled = true
+        clearTimeout(timeoutRef.current)
+        finish(false)
       },
     )
   }

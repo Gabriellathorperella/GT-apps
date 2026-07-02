@@ -6,6 +6,9 @@ interface SpeechRecognitionResultLike {
 interface SpeechRecognitionEventLike extends Event {
   results: { [index: number]: { [index: number]: SpeechRecognitionResultLike }; length: number }
 }
+interface SpeechRecognitionErrorEventLike extends Event {
+  error: string
+}
 interface SpeechRecognitionLike extends EventTarget {
   lang: string
   interimResults: boolean
@@ -15,7 +18,7 @@ interface SpeechRecognitionLike extends EventTarget {
   stop: () => void
   abort: () => void
   onresult: ((event: SpeechRecognitionEventLike) => void) | null
-  onerror: ((event: Event) => void) | null
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null
   onend: (() => void) | null
 }
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike
@@ -28,6 +31,14 @@ function getRecognitionCtor(): SpeechRecognitionCtor | undefined {
 
 export function isListenSupported() {
   return getRecognitionCtor() !== undefined
+}
+
+// Once the browser reports the mic permission is denied/blocked, stop offering
+// the mic for the rest of the session so kids aren't stuck tapping a dead button.
+let micPermissionDenied = false
+
+export function isMicPermissionDenied() {
+  return micPermissionDenied
 }
 
 export type ListenStatus = 'idle' | 'listening' | 'heard' | 'unsupported' | 'error'
@@ -52,22 +63,34 @@ export function useListen(lang: string) {
       recognition.maxAlternatives = 3
       recognition.continuous = false
 
+      // onend always fires after onresult/onerror; settled guards against
+      // calling onDone a second time once a result already completed the round.
+      let settled = false
+
       recognition.onresult = (event) => {
+        settled = true
         const transcript = event.results[0]?.[0]?.transcript ?? ''
         setStatus('heard')
         onResult(transcript)
       }
-      recognition.onerror = () => {
+      recognition.onerror = (event) => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          micPermissionDenied = true
+        }
         setStatus('error')
       }
       recognition.onend = () => {
-        onDone?.()
+        if (!settled) {
+          settled = true
+          onDone?.()
+        }
       }
 
       setStatus('listening')
       try {
         recognition.start()
       } catch {
+        settled = true
         setStatus('error')
         onDone?.()
       }
