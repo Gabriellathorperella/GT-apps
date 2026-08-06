@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "Little Chefs",
+    "slug": "little-chefs",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#FFF6E5"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.littlechefs.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.littlechefs.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFF6E5"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "extra": {
+      "childDirected": true
+    }
+  }
+}
